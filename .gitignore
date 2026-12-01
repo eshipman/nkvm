@@ -1,0 +1,3 @@
+nkvm
+test/shim.so
+*.nkvm

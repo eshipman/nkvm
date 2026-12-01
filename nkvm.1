@@ -1,0 +1,117 @@
+.TH NKVM 1 "December 2026" "nkvm 1.0" "User Commands"
+.SH NAME
+nkvm \- networked KVM: control another machine's keyboard and mouse over TCP
+.SH SYNOPSIS
+.B nkvm
+[\fIoptions\fR]
+.B serve
+[\fIADDR\fR]
+.br
+.B nkvm
+[\fIoptions\fR]
+.B send
+.I HOST
+.br
+.B nkvm
+[\fIoptions\fR]
+.B record
+.I FILE
+.br
+.B nkvm
+[\fIoptions\fR]
+.B play
+.I FILE
+[\fIHOST\fR]
+.br
+.B nkvm list
+.SH DESCRIPTION
+.B nkvm
+captures keyboard and mouse events from local input devices and replays
+them on a remote machine, where they come from an extra virtual keyboard
+and mouse. Events can also be recorded to a file and played back later,
+locally or remotely.
+.PP
+nkvm works with the kernel input layer (evdev for capture, uinput for
+injection), so it does not depend on X11, Wayland or any desktop library,
+and works the same under all of them.
+.SH COMMANDS
+.TP
+.BR serve " [\fIADDR\fR]"
+Run on the machine to be controlled. Creates the virtual keyboard and mouse,
+then accepts any number of clients and injects their events. Listens on
+\fIADDR\fR, or on all IPv6 and IPv4 addresses if omitted.
+.TP
+.BI send " HOST"
+Run on your workstation. Connects to \fIHOST\fR (name, IPv4 or IPv6
+address) and forwards local input while forwarding is on.
+.TP
+.BI record " FILE"
+Like \fBsend\fR, but writes the events to \fIFILE\fR.
+.TP
+.BR play " \fIFILE\fR [\fIHOST\fR]"
+Replays \fIFILE\fR with its original timing, on this machine or on
+\fIHOST\fR. Keys still held at the end of the file are released.
+.TP
+.B list
+Prints the input devices that \fBsend\fR and \fBrecord\fR would capture.
+.PP
+\fIFILE\fR may be \fB\-\fR for standard input or output.
+.SH OPTIONS
+.TP
+.BI \-p " PORT"
+TCP port to listen on or connect to. Default 7766.
+.TP
+.BI \-k " CODE"
+Hotkey that toggles forwarding, as a Linux key code (see
+.IR /usr/include/linux/input-event-codes.h ).
+Default 70 (Scroll Lock). Others: 119 Pause, 97 Right Ctrl, 100 Right Alt,
+126 Right Super, 127 Menu, 88 F12.
+.TP
+.BI \-d " DEV"
+Capture only \fIDEV\fR, e.g. \fI/dev/input/event3\fR. Repeatable. By default
+every device with a keyboard \fBA\fR key or a left mouse button is used.
+.TP
+.BI \-r " FILE"
+Also record every forwarded event to \fIFILE\fR. Works with any command.
+.TP
+.B \-n
+Don't grab the devices. Local applications keep receiving input while
+it is being forwarded or recorded.
+.TP
+.B \-h
+Show usage.
+.SH HOTKEY
+\fBsend\fR and \fBrecord\fR start with forwarding off. Press and release
+the hotkey to turn it on: the local devices are grabbed exclusively and every
+event goes to the sink. Press it again to turn it off and give the
+devices back. Turning forwarding off releases any keys still held on the
+far side. The hotkey itself is never forwarded. Press Ctrl+C in the
+terminal (with forwarding off) to quit.
+.SH PERMISSIONS
+Capturing needs read access to \fI/dev/input/event*\fR (root or the
+\fBinput\fR group). Injecting needs write access to \fI/dev/uinput\fR
+(root, or a udev rule such as
+.BR "KERNEL==\(dquinput\(dq, GROUP=\(dqinput\(dq, MODE=\(dq0660\(dq" ).
+.SH FILE FORMAT
+A stream starts with the four bytes \fBNKV1\fR, followed by 12-byte records
+of three big-endian 32-bit words: the delay in milliseconds since the
+previous event, \fItype\fR<<16 | \fIcode\fR, and the signed \fIvalue\fR.
+Type, code and value are those of \fBstruct input_event\fR. Network
+connections carry exactly the same format.
+.SH EXAMPLES
+.nf
+remote$ sudo nkvm serve
+local$  sudo nkvm send lab-pc-7          # Scroll Lock toggles control
+local$  sudo nkvm -r demo.nkvm send 10.0.0.7
+local$  nkvm play demo.nkvm lab-pc-7
+local$  sudo nkvm record - | ssh root@lab-pc-7 nkvm play -
+.fi
+.SH SECURITY
+The protocol has no authentication or encryption: anyone who can reach
+the port can type on the server. Bind \fBserve\fR to a trusted interface,
+firewall the port, or pipe over ssh as shown above.
+.SH EXIT STATUS
+0 on success (\fBplay\fR finished, \fBlist\fR found devices), 1 on error.
+.SH SEE ALSO
+.BR evtest (1),
+.BR udev (7)
